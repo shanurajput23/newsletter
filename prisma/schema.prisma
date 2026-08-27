@@ -1,0 +1,291 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  EDITOR
+  VIEWER
+}
+
+enum ContentStatus {
+  DRAFT
+  REVIEW
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ClaimStatus {
+  VERIFIED
+  SUPPORTED
+  GOVERNMENT_CLAIM
+  CONTESTED
+  PARTIALLY_SUPPORTED
+  UNVERIFIED
+}
+
+enum SourceTier {
+  TIER_1
+  TIER_2
+  TIER_3
+}
+
+enum ProjectAttribution {
+  CENTRAL
+  STATE
+  JOINT
+  PSU
+  PRIVATE
+}
+
+enum ProjectStatus {
+  ANNOUNCED
+  APPROVED
+  UNDER_CONSTRUCTION
+  COMPLETED
+  DELAYED
+}
+
+enum Era {
+  PRE_2014
+  TERM_1
+  TERM_2
+  TERM_3
+}
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String
+  role         Role      @default(VIEWER)
+  createdAt    DateTime  @default(now())
+  articles     Article[]
+  claims       Claim[]
+}
+
+model Source {
+  id              String     @id @default(uuid())
+  sourceId        String     @unique // e.g. SRC-000123
+  organization    String
+  tier            SourceTier
+  documentTitle   String
+  publicationDate DateTime?
+  url             String?
+  dataPeriod      String?
+  accessedAt      DateTime   @default(now())
+  notes           String?
+
+  claims     ClaimSource[]
+  statistics Statistic[]
+  schemes    SchemeSource[]
+  projects   ProjectSource[]
+  speeches   Speech[]
+
+  @@index([tier])
+}
+
+model Claim {
+  id               String      @id @default(uuid())
+  title            String
+  claimText        String
+  category         String
+  status           ClaimStatus @default(UNVERIFIED)
+  evidence         String?
+  date             DateTime?
+  authorId         String?
+  author           User?       @relation(fields: [authorId], references: [id])
+  verificationDate DateTime?
+  confidence       String?
+  notes            String?
+  sources          ClaimSource[]
+
+  @@index([status])
+  @@index([category])
+}
+
+model ClaimSource {
+  claimId  String
+  sourceId String
+  claim    Claim  @relation(fields: [claimId], references: [id])
+  source   Source @relation(fields: [sourceId], references: [id])
+
+  @@id([claimId, sourceId])
+}
+
+model Statistic {
+  id            String   @id @default(uuid())
+  slug          String   @unique
+  label         String
+  category      String
+  sector        String?
+  value         Float
+  unit          String
+  period        String
+  sourceId      String
+  source        Source   @relation(fields: [sourceId], references: [id])
+  url           String?
+  updatedAt     DateTime @updatedAt
+  previousValue Float?
+  previousPeriod String?
+  isMockData    Boolean  @default(false)
+
+  @@index([category])
+  @@index([sector])
+}
+
+model Scheme {
+  id               String        @id @default(uuid())
+  slug             String        @unique
+  name             String
+  ministry         String
+  launchDate       DateTime?
+  objective        String
+  targetPopulation String?
+  budget           String?
+  status           ContentStatus @default(DRAFT)
+  summary          String
+  body             String?
+  metrics          SchemeMetric[]
+  sources          SchemeSource[]
+
+  @@index([status])
+}
+
+model SchemeMetric {
+  id       String  @id @default(uuid())
+  schemeId String
+  scheme   Scheme  @relation(fields: [schemeId], references: [id])
+  label    String
+  baseline String?
+  latest   String?
+  unit     String?
+  sourceId String?
+
+  @@index([schemeId])
+}
+
+model SchemeSource {
+  schemeId String
+  sourceId String
+  scheme   Scheme @relation(fields: [schemeId], references: [id])
+  source   Source @relation(fields: [sourceId], references: [id])
+
+  @@id([schemeId, sourceId])
+}
+
+model Project {
+  id                  String              @id @default(uuid())
+  slug                String              @unique
+  name                String
+  sector              String
+  stateSlug           String?
+  city                String?
+  announcedAt         DateTime?
+  approvedAt          DateTime?
+  constructionStartAt DateTime?
+  completedAt         DateTime?
+  cost                String?
+  fundingSource       String?
+  status              ProjectStatus       @default(ANNOUNCED)
+  implementingAgency  String?
+  attribution         ProjectAttribution
+  description         String
+  impact              String?
+  metrics             ProjectMetric[]
+  sources             ProjectSource[]
+  images              Image[]
+
+  @@index([sector])
+  @@index([stateSlug])
+  @@index([status])
+}
+
+model ProjectMetric {
+  id        String  @id @default(uuid())
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id])
+  label     String
+  value     String
+  sourceId  String?
+
+  @@index([projectId])
+}
+
+model ProjectSource {
+  projectId String
+  sourceId  String
+  project   Project @relation(fields: [projectId], references: [id])
+  source    Source  @relation(fields: [sourceId], references: [id])
+
+  @@id([projectId, sourceId])
+}
+
+model TimelineEvent {
+  id          String   @id @default(uuid())
+  slug        String   @unique
+  title       String
+  date        DateTime
+  era         Era
+  sector      String?
+  description String
+  type        String // POLICY | EVENT | ELECTION | INTL | MILESTONE
+  sourceIds   String[]
+
+  @@index([era])
+  @@index([sector])
+}
+
+model Speech {
+  id        String   @id @default(uuid())
+  slug      String   @unique
+  title     String
+  date      DateTime
+  location  String?
+  event     String?
+  excerpt   String?
+  videoUrl  String?
+  themes    String[]
+  sourceId  String?
+  source    Source?  @relation(fields: [sourceId], references: [id])
+}
+
+model Article {
+  id           String        @id @default(uuid())
+  slug         String        @unique
+  title        String
+  excerpt      String?
+  contentMd    String
+  authorId     String?
+  author       User?         @relation(fields: [authorId], references: [id])
+  publishedAt  DateTime?
+  updatedAt    DateTime      @updatedAt
+  category     String
+  tags         String[]
+  status       ContentStatus @default(DRAFT)
+  sourceIds    String[]
+}
+
+model Image {
+  id           String   @id @default(uuid())
+  url          String
+  storageKey   String
+  source       String?
+  photographer String?
+  license      String?
+  date         DateTime?
+  altText      String
+  projectId    String?
+  project      Project? @relation(fields: [projectId], references: [id])
+}
+
+model State {
+  id     String @id @default(uuid())
+  slug   String @unique
+  name   String
+  region String?
+}
